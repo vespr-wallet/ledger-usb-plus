@@ -6,7 +6,14 @@
   next exchange, and the app could get stuck in a loop of device-busy (0x6901) and `InvalidChannel` errors. Applies
   to every backend (Android, WebHID, WebUSB). An exchange still fails with `InvalidChannel` after dropping 64
   packets, so a device that keeps answering on another channel can't keep it waiting forever
-- Tests: unit tests for `LedgerUsb.exchange`; CI: pull requests also run `flutter test`
+- Web (WebUSB fallback): closing or unplugging the Ledger fails a waiting exchange with a `connectionLost`
+  `PlatformException`, as WebHID and Android already did. Before, `transferIn` returned `null` and the exchange
+  retried it forever: after `close()` it spun, or even reopened the device and kept reading, so a later session's
+  replies went to an abandoned exchange. An `InvalidStateError` still reopens the device, now once per read; any
+  other transfer error fails the exchange. `close()` no longer hangs: the `USBDevice.close()` binding expected a
+  non-null result, but the browser resolves it with `undefined`
+- Tests: unit tests for `LedgerUsb.exchange` and browser tests for the WebUSB backend; CI: pull requests also run
+  `flutter test` and `flutter test --platform chrome`
 - Toolchain: Flutter 3.50.1 (Dart 3.14.0) for development (`.tool-versions`). Dependencies were already at their latest versions; the minimum SDK constraints are unchanged, so consumers see no change
 - CI: pull requests and pushes to `master` run `flutter analyze`, so lint issues fail the PR (the repo had no CI before)
 - CI: the PR workflow fails on unformatted Dart code (`dart format --set-exit-if-changed`); the code already passed, so nothing was reformatted

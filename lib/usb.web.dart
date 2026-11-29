@@ -51,8 +51,9 @@ extension type USBDevice._(JSObject o) implements JSObject {
     JSUint8Array data,
   );
 
+  /// Resolves with `undefined`, so the result type must be nullable.
   @JS('close')
-  external JSPromise<JSAny> _close();
+  external JSPromise<JSAny?> _close();
 
   external String get manufacturerName;
   external String get productName;
