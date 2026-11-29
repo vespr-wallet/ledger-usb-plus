@@ -35,6 +35,11 @@ class UsbPacker {
     return blocks;
   }
 
+  /// Whether [chunk] is a reply packet on [channel]: its first two bytes are
+  /// the channel id, big endian.
+  bool isOnChannel(Uint8List chunk, int channel) =>
+      chunk.length >= 2 && ((chunk[0] << 8) | chunk[1]) == channel;
+
   Uint8List? getReducedResult(ResponseAcc? acc) {
     if (acc == null) {
       return null;

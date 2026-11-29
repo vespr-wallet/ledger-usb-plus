@@ -20,6 +20,12 @@ class LedgerUsb {
   /// extension side panel or popup). Defaults to `true`.
   static bool webDeviceChooserEnabled = true;
 
+  /// How many reply packets on another channel one [exchange] drops before it
+  /// fails with an `InvalidChannel` [ArgumentError]. Leftover replies to
+  /// abandoned exchanges are a few packets each (a reply is at most 5), so the
+  /// cap only stops a device that keeps answering on a foreign channel.
+  static const _maxSkippedPackets = 64;
+
   Future<List<UsbDevice>> listDevices() {
     return LedgerUsbPlatform.instance.getDevices();
   }
@@ -42,6 +48,7 @@ class LedgerUsb {
     // Frame the packets
     final channel = (Random().nextDouble() * 0xffff).floor();
     const packetSize = 64;
+    var skippedPackets = 0;
 
     for (var apdu in apdus) {
       final blocks = await packer.pack(apdu, channel, packetSize);
@@ -54,9 +61,21 @@ class LedgerUsb {
       while (packer.getReducedResult(acc) == null) {
         final response =
             await LedgerUsbPlatform.instance.transferIn(packetSize, timeout);
-        if (response != null && response.isNotEmpty) {
-          acc = packer.reduceResponse(acc, channel, response);
+        if (response == null || response.isEmpty) {
+          continue;
         }
+        if (!packer.isOnChannel(response, channel)) {
+          // The channel id is random per exchange, so a packet on another
+          // channel is a leftover reply to an earlier, abandoned exchange
+          // (e.g. the user answered a review screen the app no longer waits
+          // for). Drop it and keep waiting for this exchange's reply.
+          skippedPackets++;
+          if (skippedPackets > _maxSkippedPackets) {
+            throw ArgumentError("Invalid channel", "InvalidChannel");
+          }
+          continue;
+        }
+        acc = packer.reduceResponse(acc, channel, response);
       }
 
       final result = packer.getReducedResult(acc) ?? Uint8List.fromList([]);

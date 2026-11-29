@@ -1,5 +1,12 @@
-## Unreleased
+## 1.1.2
 
+- `LedgerUsb.exchange` drops reply packets on another channel instead of failing with an `InvalidChannel`
+  `ArgumentError`. Every exchange picks a random channel id, so such a packet is a leftover reply to an earlier
+  exchange the app gave up on while the Ledger still showed its review screen. Before, that late reply broke the
+  next exchange, and the app could get stuck in a loop of device-busy (0x6901) and `InvalidChannel` errors. Applies
+  to every backend (Android, WebHID, WebUSB). An exchange still fails with `InvalidChannel` after dropping 64
+  packets, so a device that keeps answering on another channel can't keep it waiting forever
+- Tests: unit tests for `LedgerUsb.exchange`; CI: pull requests also run `flutter test`
 - Toolchain: Flutter 3.50.1 (Dart 3.14.0) for development (`.tool-versions`). Dependencies were already at their latest versions; the minimum SDK constraints are unchanged, so consumers see no change
 - CI: pull requests and pushes to `master` run `flutter analyze`, so lint issues fail the PR (the repo had no CI before)
 - CI: the PR workflow fails on unformatted Dart code (`dart format --set-exit-if-changed`); the code already passed, so nothing was reformatted
