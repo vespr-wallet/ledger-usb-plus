@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:ledger_usb_plus/hid.web.dart';
 import 'package:ledger_usb_plus/ledger_usb.dart';
+import 'package:ledger_usb_plus/src/connection_lost.dart';
 import 'package:ledger_usb_plus/usb.web.dart';
 import 'package:ledger_usb_plus/usb_device.dart';
 import 'ledger_usb_platform_interface.dart';
@@ -168,29 +169,42 @@ class WebLedgerUsb extends LedgerUsbPlatform {
     }
   }
 
+  /// Throws instead of returning `null`: `LedgerUsb.exchange` retries a `null`
+  /// read forever, so a closed or unplugged device must fail the exchange, as
+  /// on WebHID and Android.
   @override
-  Future<Uint8List?> transferIn(int packetSize, int timeout) async {
-    try {
-      final activeDevice = _activeDevice;
-      if (activeDevice == null) {
-        throw Exception('No active device; use open() first');
-      }
-      final device = activeDevice.device;
-      final endpointNumber = activeDevice.inEndpointNumber;
+  Future<Uint8List?> transferIn(int packetSize, int timeout) =>
+      _transferIn(packetSize, reopenOnInvalidState: true);
 
+  Future<Uint8List?> _transferIn(
+    int packetSize, {
+    required bool reopenOnInvalidState,
+  }) async {
+    final activeDevice = _activeDevice;
+    if (activeDevice == null) {
+      throw connectionLost();
+    }
+    final device = activeDevice.device;
+    try {
       if (!device.opened) {
         await device.open();
       }
 
-      final result = await device.transferIn(endpointNumber, packetSize);
+      final result =
+          await device.transferIn(activeDevice.inEndpointNumber, packetSize);
       return result.data;
     } catch (e) {
       debugPrint('Error in transferIn: $e');
-      if (e.toString().contains('InvalidStateError')) {
+      // close() aborts a waiting transfer; don't reopen the device after it.
+      final stillActive = identical(_activeDevice?.device, device);
+      if (stillActive &&
+          reopenOnInvalidState &&
+          e.toString().contains('InvalidStateError')) {
         await _reopenDevice();
-        return transferIn(packetSize, timeout);
+        return _transferIn(packetSize, reopenOnInvalidState: false);
       }
-      return null;
+      // Closed, unplugged, or the transfer failed again after a reopen.
+      throw connectionLost();
     }
   }
 
@@ -246,9 +260,11 @@ class WebLedgerUsb extends LedgerUsbPlatform {
     try {
       final activeDevice = _activeDevice;
       if (activeDevice != null) {
-        await activeDevice.device.close();
+        // Cleared before closing: closing aborts a waiting transferIn, which
+        // must then see the device as closed and fail its exchange.
         _activeDevice = null;
         _foundDevices.clear();
+        await activeDevice.device.close();
         return true;
       }
       return false;

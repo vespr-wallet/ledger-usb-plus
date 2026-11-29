@@ -3,9 +3,9 @@ import 'dart:collection';
 import 'dart:js_interop';
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter/services.dart';
 import 'package:ledger_usb_plus/hid.web.dart';
 import 'package:ledger_usb_plus/ledger_usb.dart';
+import 'package:ledger_usb_plus/src/connection_lost.dart';
 import 'package:ledger_usb_plus/usb_device.dart';
 import 'ledger_usb_platform_interface.dart';
 
@@ -187,7 +187,7 @@ class WebHidLedgerUsb extends LedgerUsbPlatform {
       await activeDevice.sendReport(_ledgerReportId, data);
     } catch (_) {
       // Unplugged before the disconnect event arrived.
-      throw _connectionLost();
+      throw connectionLost();
     }
     return data.length;
   }
@@ -195,14 +195,14 @@ class WebHidLedgerUsb extends LedgerUsbPlatform {
   Future<HIDDevice> _openActiveDevice() async {
     final device = _activeDevice?.device;
     if (device == null) {
-      throw _connectionLost();
+      throw connectionLost();
     }
     if (!device.opened) {
       try {
         await device.open();
       } catch (_) {
         // Unplugged before the disconnect event arrived.
-        throw _connectionLost();
+        throw connectionLost();
       }
     }
     return device;
@@ -221,7 +221,7 @@ class WebHidLedgerUsb extends LedgerUsbPlatform {
     }
     _activeDevice = null;
     _inputReports.clear();
-    _pendingTransferIn?.completeError(_connectionLost());
+    _pendingTransferIn?.completeError(connectionLost());
     _pendingTransferIn = null;
   }
 
@@ -242,10 +242,3 @@ class WebHidLedgerUsb extends LedgerUsbPlatform {
     }
   }
 }
-
-/// The message `ledger_flutter_plus` maps to its `ConnectionLostException`.
-PlatformException _connectionLost() => PlatformException(
-      code: 'connectionLost',
-      message: 'connectionLost',
-      details: 'Ledger closed or disconnected',
-    );
