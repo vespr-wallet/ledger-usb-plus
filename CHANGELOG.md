@@ -1,3 +1,7 @@
+## Unreleased
+
+- Toolchain: Flutter 3.50.2 (Dart 3.14.2) for development (`.tool-versions`); the minimum SDK constraints are unchanged, so consumers see no change
+
 ## 1.1.2
 
 - `LedgerUsb.exchange` drops reply packets on another channel instead of failing with an `InvalidChannel`
